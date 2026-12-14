@@ -6,6 +6,36 @@ const path = require("path");
 const fs = require("fs");
 
 const DOCTORS_FILE = path.join(__dirname, "doctors.json");
+const RETRYABLE_DEEPGRAM_ERROR_CODES = new Set([
+  "ERR_STREAM_PREMATURE_CLOSE",
+  "ECONNRESET",
+  "ETIMEDOUT",
+]);
+
+async function fetchDeepgramTranscription(url, options) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const response = await fetch(url, options);
+      if (!response.ok) {
+        const errBody = await response.text();
+        throw new Error(`Deepgram ${response.status}: ${errBody}`);
+      }
+      return await response.json();
+    } catch (error) {
+      const errorCode = error && typeof error === "object" ? error.code : null;
+      const prematureClose =
+        error instanceof Error && error.message.includes("Premature close");
+      if (
+        attempt > 0 ||
+        (!RETRYABLE_DEEPGRAM_ERROR_CODES.has(errorCode) && !prematureClose)
+      ) {
+        throw error;
+      }
+      console.warn("Deepgram response stream closed unexpectedly; retrying once.");
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  }
+}
 
 function loadDoctors() {
   try {
@@ -116,7 +146,6 @@ app.post("/api", upload.single("file"), async (req, res) => {
     for (const [k, v] of Object.entries(dgOptions)) {
       if (v !== undefined && v !== null) params.set(k, String(v));
     }
-    params.set('paragraphs', 'true');
     keytermList.forEach((term) => params.append('keyterm', term));
 
     const dgApiUrl = `https://api.deepgram.com/v1/listen?${params}`;
@@ -126,12 +155,7 @@ app.post("/api", upload.single("file"), async (req, res) => {
       ? { method: 'POST', headers: { ...dgHeaders, 'Content-Type': 'application/json' }, body: JSON.stringify({ url: dgRequest.url }) }
       : { method: 'POST', headers: { ...dgHeaders, 'Content-Type': dgRequest.mimetype }, body: dgRequest.buffer };
 
-    const dgRes = await fetch(dgApiUrl, dgFetchOpts);
-    if (!dgRes.ok) {
-      const errBody = await dgRes.text();
-      throw new Error(`Deepgram ${dgRes.status}: ${errBody}`);
-    }
-    const transcription = await dgRes.json();
+    const transcription = await fetchDeepgramTranscription(dgApiUrl, dgFetchOpts);
 
     const dgRequestLog = dgRequest.url ? { url: dgRequest.url } : { mimetype: dgRequest.mimetype };
     res.send({ model, version, dgRequest: dgRequestLog, dgFeatures, transcription });
