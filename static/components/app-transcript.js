@@ -276,6 +276,11 @@ class AppTranscript extends LitElement {
   }
 
   setResults() {
+    this.transcript = "";
+    this.summary = "";
+    this.topics = [];
+    this.diarize = "";
+
     if (
       this.result &&
       this.result.channels &&
@@ -330,7 +335,7 @@ class AppTranscript extends LitElement {
         }
       }
 
-      if (this.modelName === "Deepgram Nova 3 Medical") {
+      if (this.modelName === "Nova 3 Medical") {
         transcriptText = this.expandContractions(transcriptText);
       }
 
@@ -344,14 +349,15 @@ class AppTranscript extends LitElement {
       this.result.channels &&
       this.result.channels[0] &&
       this.result.channels[0].alternatives &&
-      this.result.channels[0].alternatives[0].summaries
+      Array.isArray(this.result.channels[0].alternatives[0].summaries) &&
+      typeof this.result.channels[0].alternatives[0].summaries[0]?.summary === "string"
     ) {
       let summaryText =
         this.result.channels[0].alternatives[0].summaries[0].summary.replace(
           /\. /g,
           ".  "
         );
-      if (this.modelName === "Deepgram Nova 3 Medical") {
+      if (this.modelName === "Nova 3 Medical") {
         summaryText = this.expandContractions(summaryText);
       }
       this.summary = summaryText;
@@ -363,11 +369,11 @@ class AppTranscript extends LitElement {
       this.result.channels[0] &&
       this.result.channels[0].alternatives &&
       this.result.channels[0].alternatives[0] &&
-      this.result.channels[0].alternatives[0].topics
+      Array.isArray(this.result.channels[0].alternatives[0].topics)
     ) {
       let topicCategories;
       this.result.channels[0].alternatives[0].topics.forEach((topic) => {
-        topicCategories = topic.topics;
+        topicCategories = Array.isArray(topic.topics) ? topic.topics : [];
         topicCategories.forEach((t) => {
           this.topics.push(t.topic);
         });
@@ -394,14 +400,14 @@ class AppTranscript extends LitElement {
             }
 
             let transcript = utterance.transcript.replace(/\. /g, ".  ");
-            if (modelName === "Deepgram Nova 3 Medical") {
+            if (modelName === "Nova 3 Medical") {
               transcript = expandContractionsInDiarize(transcript);
             }
             currentSpeaker = utterance.speaker;
             currentUtterance = `Speaker ${currentSpeaker}: ${transcript}`;
           } else {
             let transcript = utterance.transcript.replace(/\. /g, ".  ");
-            if (modelName === "Deepgram Nova 3 Medical") {
+            if (modelName === "Nova 3 Medical") {
               transcript = expandContractionsInDiarize(transcript);
             }
             currentUtterance += ` ${transcript}`;
@@ -417,18 +423,56 @@ class AppTranscript extends LitElement {
     }
   }
 
-  copyAll() {
-    navigator.clipboard.writeText(this.transcript).then(() => {
-      this.copiedAll = true;
-      setTimeout(() => { this.copiedAll = false; }, 2000);
-    });
+  async _copyText(text) {
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return;
+      } catch {
+        // Fall back when clipboard permissions are unavailable.
+      }
+    }
+
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    textarea.setAttribute("readonly", "");
+    textarea.style.position = "fixed";
+    textarea.style.left = "-9999px";
+    document.body.appendChild(textarea);
+    textarea.select();
+
+    let copied;
+    try {
+      copied = document.execCommand("copy");
+    } finally {
+      textarea.remove();
+    }
+
+    if (!copied) {
+      throw new Error("Clipboard access is unavailable.");
+    }
   }
 
-  copyParagraph(text, index) {
-    navigator.clipboard.writeText(text).then(() => {
+  async copyAll() {
+    try {
+      await this._copyText(this.transcript);
+      this.copiedAll = true;
+      setTimeout(() => { this.copiedAll = false; }, 2000);
+    } catch (error) {
+      console.error("Could not copy transcript:", error);
+      window.alert("Could not copy the transcript. Please select and copy it manually.");
+    }
+  }
+
+  async copyParagraph(text, index) {
+    try {
+      await this._copyText(text);
       this.copiedIndex = index;
       setTimeout(() => { this.copiedIndex = -1; }, 2000);
-    });
+    } catch (error) {
+      console.error("Could not copy paragraph:", error);
+      window.alert("Could not copy the paragraph. Please select and copy it manually.");
+    }
   }
 
   downloadTranscript() {

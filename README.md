@@ -41,6 +41,7 @@ Copy the code from `config.json.example` and create a new file called `config.js
 #### Run the application
 
 Once running, you can [access the application in your browser](http://localhost:8080/).
+Upload one or more audio files, or provide a publicly accessible audio URL.
 
 ```bash
 npm start

@@ -197,6 +197,7 @@ class AppDemo extends LitElement {
   }
 
   submitRequest = async () => {
+    if (this.working) return;
     if (this.files.length === 0 && !this.fileUrl) {
       this.error = "Please select a file or provide a URL.";
       return;
@@ -210,41 +211,30 @@ class AppDemo extends LitElement {
     this.currentFileName = "";
     this.requestUpdate();
 
-    const apiOrigin = window.location.origin;
-
-    for (let i = 0; i < this.files.length; i++) {
-      const file = this.files[i];
+    const sources = this.files.length > 0 ? this.files : [this.fileUrl];
+    for (let i = 0; i < sources.length; i++) {
+      const source = sources[i];
+      const fileName = typeof source === "string" ? source : source.name;
       this.currentFileIndex = i;
-      this.currentFileName = file.name;
+      this.currentFileName = fileName;
       this.abortController = new AbortController();
       this.requestUpdate();
 
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("model", this.selectedModel.model);
-      formData.append("features", JSON.stringify(this.selectedFeatures));
-      if (this.keyterms.length) formData.append("keyterms", JSON.stringify(this.keyterms));
-
       try {
-        const response = await fetch(`${apiOrigin}/api`, {
-          method: "POST",
-          body: formData,
-          signal: this.abortController.signal,
-        });
-
-        const { err, transcription } = await response.json();
-        if (err) throw new Error(err);
-
-        this.results = [...this.results, { file: file.name, result: transcription.results, status: "done" }];
+        const transcription = await this._sendRequest(
+          this._buildFormData(source),
+          this.abortController.signal
+        );
+        this.results = [...this.results, { file: fileName, result: transcription.results, status: "done" }];
         this.requestUpdate();
       } catch (error) {
         if (error.name === "AbortError") {
-          this.results = [...this.results, { file: file.name, result: null, status: "aborted", errorMsg: "Aborted by user." }];
+          this.results = [...this.results, { file: fileName, result: null, status: "aborted", errorMsg: "Aborted by user." }];
           this.requestUpdate();
           break;
         }
         console.log(error);
-        this.results = [...this.results, { file: file.name, result: null, status: "error", errorMsg: error.message }];
+        this.results = [...this.results, { file: fileName, result: null, status: "error", errorMsg: error.message }];
         this.requestUpdate();
       }
     }
@@ -267,6 +257,32 @@ class AppDemo extends LitElement {
     }, 500);
   }
 
+  _buildFormData(source) {
+    const formData = new FormData();
+    if (typeof source === "string") {
+      formData.append("url", source);
+    } else {
+      formData.append("file", source);
+    }
+    formData.append("model", this.selectedModel.model);
+    formData.append("features", JSON.stringify(this.selectedFeatures));
+    if (this.keyterms.length) formData.append("keyterms", JSON.stringify(this.keyterms));
+    return formData;
+  }
+
+  async _sendRequest(formData, signal) {
+    const response = await fetch(`${window.location.origin}/api`, {
+      method: "POST",
+      body: formData,
+      signal,
+    });
+    const payload = await response.json();
+    if (!response.ok || payload.err) {
+      throw new Error(payload.err || `Request failed with status ${response.status}`);
+    }
+    return payload.transcription;
+  }
+
   abortProcessing() {
     if (this.abortController) {
       this.abortController.abort();
@@ -275,7 +291,8 @@ class AppDemo extends LitElement {
 
   retryFile = async (fileName) => {
     const file = this.files.find((f) => f.name === fileName);
-    if (!file) return;
+    const isUrl = !file && this.fileUrl === fileName;
+    if (!file && !isUrl) return;
 
     const idx = this.results.findIndex((r) => r.file === fileName);
     if (idx === -1) return;
@@ -285,23 +302,10 @@ class AppDemo extends LitElement {
     );
     this.requestUpdate();
 
-    const apiOrigin = window.location.origin;
-    const controller = new AbortController();
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("model", this.selectedModel.model);
-    formData.append("features", JSON.stringify(this.selectedFeatures));
-    if (this.keyterms.length) formData.append("keyterms", JSON.stringify(this.keyterms));
-
     try {
-      const response = await fetch(`${apiOrigin}/api`, {
-        method: "POST",
-        body: formData,
-        signal: controller.signal,
-      });
-
-      const { err, transcription } = await response.json();
-      if (err) throw new Error(err);
+      const transcription = await this._sendRequest(
+        this._buildFormData(file ?? fileName)
+      );
 
       this.results = this.results.map((r, i) =>
         i === idx ? { file: fileName, result: transcription.results, status: "done" } : r
@@ -322,7 +326,10 @@ class AppDemo extends LitElement {
     this.keyterms = [];
 
     const audioSelect = this.querySelector("app-audio-select");
-    if (audioSelect) audioSelect.selectedFiles = [];
+    if (audioSelect) {
+      audioSelect.selectedFiles = [];
+      audioSelect.urlInput = "";
+    }
 
     const featureSelect = this.querySelector("app-feature-select");
     if (featureSelect) featureSelect.keyterms = "";
@@ -339,9 +346,14 @@ class AppDemo extends LitElement {
   renderFileStatuses() {
     if (!this.working && this.results.length === 0) return null;
 
+    const sources = this.files.length > 0
+      ? this.files
+      : this.fileUrl
+        ? [{ name: this.fileUrl }]
+        : [];
     return html`
       <div class="file-status-list">
-        ${this.files.map((file, i) => {
+        ${sources.map((file, i) => {
           const result = this.results.find((r) => r.file === file.name);
           let indicator = null;
           let badge = null;
