@@ -1,6 +1,9 @@
 const config = require("./config.json");
 const express = require("express");
-const fetch = require("node-fetch");
+// Prefer Node's built-in fetch (undici). node-fetch v2 raises false
+// "Premature close" errors on chunked responses depending on how the network
+// splits packets (seen behind Proxmox/container networking).
+const fetch = globalThis.fetch ? globalThis.fetch.bind(globalThis) : require("node-fetch");
 const multer = require("multer");
 const path = require("path");
 const fs = require("fs");
@@ -11,6 +14,7 @@ const RETRYABLE_DEEPGRAM_ERROR_CODES = new Set([
   "ERR_STREAM_PREMATURE_CLOSE",
   "ECONNRESET",
   "ETIMEDOUT",
+  "UND_ERR_SOCKET",
 ]);
 
 async function fetchDeepgramTranscription(url, options) {
@@ -23,9 +27,13 @@ async function fetchDeepgramTranscription(url, options) {
       }
       return await response.json();
     } catch (error) {
-      const errorCode = error && typeof error === "object" ? error.code : null;
+      // undici wraps network errors as TypeError("fetch failed") with the code on `cause`.
+      const errorCode =
+        error && typeof error === "object" ? error.code || error.cause?.code : null;
       const prematureClose =
-        error instanceof Error && error.message.includes("Premature close");
+        error instanceof Error &&
+        (error.message.includes("Premature close") ||
+          String(error.cause?.message || "").includes("other side closed"));
       if (
         attempt >= MAX_DEEPGRAM_RETRIES ||
         (!RETRYABLE_DEEPGRAM_ERROR_CODES.has(errorCode) && !prematureClose)
