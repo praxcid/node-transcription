@@ -328,7 +328,6 @@ class AppDemo extends LitElement {
     const audioSelect = this.querySelector("app-audio-select");
     if (audioSelect) {
       audioSelect.selectedFiles = [];
-      audioSelect.urlInput = "";
     }
 
     const featureSelect = this.querySelector("app-feature-select");

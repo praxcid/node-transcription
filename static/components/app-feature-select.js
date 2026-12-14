@@ -8,6 +8,7 @@ class AppFeatureSelect extends LitElement {
     currentCategory: {},
     medicalMode: { type: Boolean },
     keyterms: { state: true },
+    showOptions: { state: true },
   };
 
   static styles = css`
@@ -17,9 +18,21 @@ class AppFeatureSelect extends LitElement {
 
     .app-feature-select {
       display: flex;
+      flex-direction: column;
+      align-items: center;
       justify-content: center;
+      gap: 0.75rem;
       border-radius: 0.0625rem;
       margin-top: 2rem;
+    }
+
+    .options-toggle {
+      padding: 0.65rem 1rem;
+      border: 1px solid #3d4f66;
+      border-radius: 0.0625rem;
+      background: #2e3c4d;
+      color: #ededf2;
+      cursor: pointer;
     }
 
     .tabcontent {
@@ -89,6 +102,7 @@ class AppFeatureSelect extends LitElement {
     this.displayedFeatures = [];
     this.medicalMode = false;
     this.keyterms = "";
+    this.showOptions = false;
     this.selectedFeatures = {
       smart_format: true,
       punctuate: true,
@@ -216,7 +230,16 @@ class AppFeatureSelect extends LitElement {
 
   render() {
     return html`<div class="app-feature-select">
-      <div id="FORMATTING" class="tabcontent">
+      <button
+        class="options-toggle"
+        type="button"
+        aria-expanded=${this.showOptions}
+        aria-controls="transcription-options"
+        @click=${() => this.showOptions = !this.showOptions}
+      >
+        Format Options
+      </button>
+      ${this.showOptions ? html`<div id="transcription-options" class="tabcontent">
         <section>
           ${this.displayedFeatures.map(
             (feature) => html`
@@ -248,7 +271,7 @@ class AppFeatureSelect extends LitElement {
             <div class="keyterm-count">${this._parseKeyterms().length} / 100 terms</div>
           </div>
         ` : null}
-      </div>
+      </div>` : null}
     </div>`;
   }
 }

@@ -8,7 +8,6 @@ class AppAudioSelect extends LitElement {
     file: {},
     selectedExample: {},
     selectedFiles: { state: true },
-    urlInput: { state: true },
   };
 
   static styles = css`
@@ -52,33 +51,6 @@ class AppAudioSelect extends LitElement {
       background: linear-gradient(95deg, #1796c1 20%, #15bdae 40%, #13ef95 95%);
       height: 45px;
       width: 250px;
-      cursor: pointer;
-    }
-
-    .url-form {
-      display: flex;
-      gap: 0.5rem;
-      width: min(100%, 32rem);
-      margin-top: 1rem;
-    }
-
-    .url-input {
-      flex: 1;
-      min-width: 0;
-      height: 45px;
-      padding: 0 0.75rem;
-      border: 1px solid #3d4f66;
-      border-radius: 0.0625rem;
-      background: #2e3c4d;
-      color: white;
-    }
-
-    .url-submit {
-      border: 1px solid #3d4f66;
-      border-radius: 0.0625rem;
-      padding: 0 1rem;
-      background: #2e3c4d;
-      color: white;
       cursor: pointer;
     }
 
@@ -206,7 +178,6 @@ class AppAudioSelect extends LitElement {
     this.working = false;
     this.selectedExample = "";
     this.selectedFiles = [];
-    this.urlInput = "";
     this.file = {};
     this.files = [
       {
@@ -307,7 +278,6 @@ class AppAudioSelect extends LitElement {
   _dispatchSelectUploadFile() {
     const newFiles = Array.from(this._fileInput.files);
     if (newFiles.length === 0) return;
-    this.urlInput = "";
     const existingNames = new Set(this.selectedFiles.map((f) => f.name));
     const merged = [...this.selectedFiles, ...newFiles.filter((f) => !existingNames.has(f.name))];
     this.selectedFiles = merged;
@@ -338,18 +308,6 @@ class AppAudioSelect extends LitElement {
     }
   }
 
-  _dispatchSelectURL = (e) => {
-    e.preventDefault();
-    const url = this.urlInput.trim();
-    if (!url) return;
-    this.selectedFiles = [];
-    this.dispatchEvent(new CustomEvent("fileURLselect", {
-      detail: url,
-      bubbles: true,
-      composed: true,
-    }));
-  }
-
   render() {
     return html`<ul class="app-audio-select">
       <li class="audio-own">
@@ -377,19 +335,6 @@ class AppAudioSelect extends LitElement {
           @click=${this.chooseFile}
           .value=${this.selectedFiles.length > 0 ? "Add More Files" : "Upload Audio Files"}
         />
-        <form class="url-form" @submit=${this._dispatchSelectURL}>
-          <input
-            class="url-input"
-            type="url"
-            aria-label="Audio URL"
-            placeholder="https://example.com/audio.mp3"
-            .value=${this.urlInput}
-            @input=${(e) => this.urlInput = e.target.value}
-            ?disabled=${this.working}
-            required
-          />
-          <button class="url-submit" type="submit" ?disabled=${this.working}>Use URL</button>
-        </form>
         <div class="selected-file">
           ${this.selectedFiles.length > 0
             ? html`
