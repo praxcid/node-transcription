@@ -69,6 +69,7 @@ class AppDemo extends LitElement {
 
     .file-status-item {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 0.75rem;
       background: #2e3c4d;
@@ -76,6 +77,21 @@ class AppDemo extends LitElement {
       border-radius: 0.25rem;
       padding: 0.55rem 1rem;
       font-size: 0.875rem;
+    }
+
+    .file-status-error {
+      flex: 0 0 100%;
+      margin: 0;
+      color: #f87171;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .request-error {
+      margin: 0 0 1rem;
+      color: #f87171;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
     }
 
     .file-status-name {
@@ -234,7 +250,8 @@ class AppDemo extends LitElement {
           break;
         }
         console.log(error);
-        this.results = [...this.results, { file: fileName, result: null, status: "error", errorMsg: error.message }];
+        const errorMsg = error instanceof Error ? error.message : String(error);
+        this.results = [...this.results, { file: fileName, result: null, status: "error", errorMsg }];
         this.requestUpdate();
       }
     }
@@ -311,8 +328,9 @@ class AppDemo extends LitElement {
         i === idx ? { file: fileName, result: transcription.results, status: "done" } : r
       );
     } catch (error) {
+      const errorMsg = error instanceof Error ? error.message : String(error);
       this.results = this.results.map((r, i) =>
-        i === idx ? { ...r, status: "error", errorMsg: error.message } : r
+        i === idx ? { ...r, status: "error", errorMsg } : r
       );
     }
     this.requestUpdate();
@@ -385,6 +403,9 @@ class AppDemo extends LitElement {
               <span class="file-status-name">${file.name}</span>
               ${badge}
               ${action}
+              ${result?.status === "error" && result.errorMsg
+                ? html`<p class="file-status-error" role="alert">${result.errorMsg}</p>`
+                : null}
             </div>
           `;
         })}
@@ -455,6 +476,7 @@ class AppDemo extends LitElement {
         @submit=${this.submitRequest}
         class="app-demo"
       >
+        ${this.error ? html`<p class="request-error" role="alert">${this.error}</p>` : null}
         <slot name="audio"></slot>
         <slot name="model"></slot>
         <slot name="doctor"></slot>
