@@ -67,6 +67,33 @@ class AppDemo extends LitElement {
       padding-bottom: 1.25rem;
     }
 
+    .batch-progress {
+      padding: 0.75rem 1rem;
+      margin-bottom: 0.75rem;
+      background: #2e3c4d;
+      border: 1px solid #3d4f66;
+      border-radius: 0.25rem;
+      color: #ededf2;
+    }
+
+    .batch-progress-label {
+      margin-bottom: 0.4rem;
+      font-weight: 600;
+    }
+
+    .batch-progress progress {
+      display: block;
+      width: 100%;
+      height: 0.5rem;
+      accent-color: #13ef95;
+    }
+
+    .batch-progress-detail {
+      margin-top: 0.4rem;
+      color: #aab8c5;
+      font-size: 0.8rem;
+    }
+
     .file-status-item {
       display: flex;
       flex-wrap: wrap;
@@ -368,7 +395,24 @@ class AppDemo extends LitElement {
       : this.fileUrl
         ? [{ name: this.fileUrl }]
         : [];
+    const finishedCount = this.results.filter(
+      (result) => ["done", "error", "aborted"].includes(result.status)
+    ).length;
+    const retryingResult = this.results.find((result) => result.status === "retrying");
+    const progressLabel = this.working
+      ? `Processing file ${this.currentFileIndex + 1} of ${sources.length}: ${this.currentFileName}`
+      : retryingResult
+        ? `Retrying ${retryingResult.file}`
+        : `${finishedCount} of ${sources.length} files processed`;
+
     return html`
+      <div class="batch-progress" role="status" aria-live="polite">
+        <div class="batch-progress-label">${progressLabel}</div>
+        <progress max=${Math.max(sources.length, 1)} value=${finishedCount}></progress>
+        <div class="batch-progress-detail">
+          Transient Deepgram connection interruptions are retried automatically.
+        </div>
+      </div>
       <div class="file-status-list">
         ${sources.map((file, i) => {
           const result = this.results.find((r) => r.file === file.name);

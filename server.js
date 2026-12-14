@@ -6,6 +6,7 @@ const path = require("path");
 const fs = require("fs");
 
 const DOCTORS_FILE = path.join(__dirname, "doctors.json");
+const MAX_DEEPGRAM_RETRIES = 2;
 const RETRYABLE_DEEPGRAM_ERROR_CODES = new Set([
   "ERR_STREAM_PREMATURE_CLOSE",
   "ECONNRESET",
@@ -26,13 +27,13 @@ async function fetchDeepgramTranscription(url, options) {
       const prematureClose =
         error instanceof Error && error.message.includes("Premature close");
       if (
-        attempt > 0 ||
+        attempt >= MAX_DEEPGRAM_RETRIES ||
         (!RETRYABLE_DEEPGRAM_ERROR_CODES.has(errorCode) && !prematureClose)
       ) {
         throw error;
       }
-      console.warn("Deepgram response stream closed unexpectedly; retrying once.");
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      console.warn(`Deepgram response stream closed unexpectedly; retry ${attempt + 1}/${MAX_DEEPGRAM_RETRIES}.`);
+      await new Promise((resolve) => setTimeout(resolve, 500 * (2 ** attempt)));
     }
   }
 }
